@@ -24,7 +24,13 @@ export function NutrientAutocomplete({
   const containerRef = useRef<HTMLDivElement>(null)
 
   const query = value.trim().toLowerCase()
-  const matches = (query ? products.filter(p => p.name.toLowerCase().includes(query)) : products).slice(0, 6)
+  // No cap on the result count -- the dropdown scrolls, and a fixed slice
+  // silently hid every product past the 6th (oldest-first) on an empty query.
+  // Brand is searched too: products are often remembered by brand, not by
+  // the short name on the bag.
+  const matches = query
+    ? products.filter(p => p.name.toLowerCase().includes(query) || (p.brand ?? '').toLowerCase().includes(query))
+    : products
 
   useEffect(() => {
     function onDocClick(e: MouseEvent) {
