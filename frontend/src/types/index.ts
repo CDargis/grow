@@ -72,6 +72,9 @@ export interface Nutrient {
   deliveredN?: number
   deliveredP?: number
   deliveredK?: number
+  // Snapshotted from Product.analysisUnknown -- applied, but no published
+  // NPK, so there are no delivered grams to count.
+  analysisUnknown?: boolean
 }
 
 // Unified water/feed/top-dress entry. Nutrients present = feed; nutrients with
@@ -185,6 +188,9 @@ export interface Product {
   brand?: string
   form: ProductForm
   npk: NPK
+  // No published guaranteed analysis (e.g. a super soil). npk is all zeros
+  // and means "unknown", not "none".
+  analysisUnknown: boolean
   // Derived from npk server-side (P as P2O5, K as K2O on the label -- these
   // are the actual elemental percentages). Never edited directly.
   elementalNpk: NPK
@@ -205,6 +211,7 @@ export interface CreateProductRequest {
   brand?: string
   form: ProductForm
   npk: NPK
+  analysisUnknown?: boolean
   referenceDose: ReferenceDose
   density?: number
   densityCalibrated?: boolean

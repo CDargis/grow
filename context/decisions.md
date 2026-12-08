@@ -1,5 +1,12 @@
 # grow — Decisions
 
+## Products without a published analysis are flagged, never estimated (2026-12-08)
+Some products (California Super Soil) ship with no guaranteed analysis. `Product.analysisUnknown`
+forces NPK to 0-0-0 server-side, and feed log entries snapshot `analysisUnknown: true` in place of
+`npk`/`deliveredN-P-K`. The plant view shows "+ unanalyzed" next to delivered totals, and the
+publish-grow skill names them in `npkSource`. Rejected: typing in an estimated NPK, since the app
+treats every NPK as label truth and a guess would silently skew totals and share labels.
+
 ## Delivered elemental NPK grams replace the percentage-based "Total NPK" (2026-07-30)
 The old total summed each linked product's guaranteed-analysis percentage weighted by
 dose strength -- meaningless, since percentages of different masses (4 tbsp dry vs 8 ml

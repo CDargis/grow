@@ -53,7 +53,7 @@ export function NutrientAutocomplete({
               className="w-full text-left px-3 py-2 text-sm text-primary active:bg-surface hover:bg-surface truncate"
             >
               {p.name}
-              <span className="text-xs text-muted ml-2">NPK {p.npk.n}-{p.npk.p}-{p.npk.k}</span>
+              <span className="text-xs text-muted ml-2">{p.analysisUnknown ? 'NPK unknown' : `NPK ${p.npk.n}-${p.npk.p}-${p.npk.k}`}</span>
             </button>
           ))}
         </div>

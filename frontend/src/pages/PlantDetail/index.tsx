@@ -149,6 +149,7 @@ interface NutrientEntry {
   deliveredN?: number
   deliveredP?: number
   deliveredK?: number
+  analysisUnknown?: boolean
 }
 
 // Nutrients on a watering/feeding entry are broken out into their own
@@ -192,6 +193,9 @@ function NutrientList({ nutrients }: { nutrients: NutrientEntry[] }) {
   const [expanded, setExpanded] = useState(false)
   const total = deliveredTotal(nutrients)
   const contributors = nutrients.filter(n => n.deliveredN !== undefined)
+  // Applied products with no published NPK -- named in the total so it
+  // doesn't read as the whole picture.
+  const unanalyzed = nutrients.filter(n => n.analysisUnknown)
 
   return (
     <div className="mt-1 flex flex-col gap-0.5">
@@ -199,12 +203,14 @@ function NutrientList({ nutrients }: { nutrients: NutrientEntry[] }) {
         <div key={i} className="flex items-center gap-1.5 text-xs">
           <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: nutrientColor(n.name) }} />
           <span className="text-dim truncate">{n.name}</span>
-          {n.npk && <span className="text-muted flex-shrink-0">{n.npk.n}-{n.npk.p}-{n.npk.k}</span>}
+          {n.analysisUnknown
+            ? <span className="text-muted flex-shrink-0">NPK ?</span>
+            : n.npk && <span className="text-muted flex-shrink-0">{n.npk.n}-{n.npk.p}-{n.npk.k}</span>}
           {n.pctOfDose !== undefined && <span className="text-muted flex-shrink-0">{n.pctOfDose.toFixed(0)}%</span>}
           <span className="text-muted ml-auto flex-shrink-0">{n.amount}{n.unit}</span>
         </div>
       ))}
-      {total && (
+      {(total || unanalyzed.length > 0) && (
         <div className="pt-1 mt-0.5 border-t border-border/50">
           <button
             type="button"
@@ -214,7 +220,8 @@ function NutrientList({ nutrients }: { nutrients: NutrientEntry[] }) {
             <span className="w-1.5 h-1.5 flex-shrink-0" />
             <span className="text-dim font-medium">Delivered</span>
             <span className="text-fern ml-auto font-medium">
-              N {total.n.toFixed(2)}g · P {total.p.toFixed(2)}g · K {total.k.toFixed(2)}g
+              {total && `N ${total.n.toFixed(2)}g · P ${total.p.toFixed(2)}g · K ${total.k.toFixed(2)}g`}
+              {unanalyzed.length > 0 && <span className="text-muted font-normal">{total ? ' + ' : ''}unanalyzed</span>}
             </span>
             {expanded ? <ChevronUp size={12} className="text-muted flex-shrink-0" /> : <ChevronDown size={12} className="text-muted flex-shrink-0" />}
           </button>
@@ -226,6 +233,12 @@ function NutrientList({ nutrients }: { nutrients: NutrientEntry[] }) {
                   <span className="text-muted ml-auto flex-shrink-0">
                     N {n.deliveredN!.toFixed(2)} · P {n.deliveredP!.toFixed(2)} · K {n.deliveredK!.toFixed(2)}
                   </span>
+                </div>
+              ))}
+              {unanalyzed.map((n, i) => (
+                <div key={`u${i}`} className="flex items-center gap-1.5 text-xs">
+                  <span className="text-dim truncate">{n.name}</span>
+                  <span className="text-muted ml-auto flex-shrink-0">no published analysis</span>
                 </div>
               ))}
             </div>

@@ -64,6 +64,7 @@ type NutrientRow = {
   unit: string
   productId?: string
   npk?: NPK
+  analysisUnknown?: boolean
   // Client-side only (not part of the submitted Nutrient shape) -- kept on
   // the row so we can compute pctOfDose/deliveredN-P-K at submit time from
   // whatever batch amount is entered.
@@ -196,7 +197,7 @@ function WateringForm({ plant, datetime, onSuccess, logId, init }: { plant: Plan
   const [showNutrients, setShowNutrients] = useState((init?.nutrients?.length ?? 0) > 0)
   const [nutrients, setNutrients] = useState<NutrientRow[]>(
     init?.nutrients?.length
-      ? init.nutrients.map(n => ({ name: n.name, amount: String(n.amount), unit: n.unit, productId: n.productId, npk: n.npk }))
+      ? init.nutrients.map(n => ({ name: n.name, amount: String(n.amount), unit: n.unit, productId: n.productId, npk: n.npk, analysisUnknown: n.analysisUnknown }))
       : [{ name: '', amount: '', unit: 'ml' }]
   )
   const [wizardSearch, setWizardSearch] = useState('')
@@ -216,7 +217,7 @@ function WateringForm({ plant, datetime, onSuccess, logId, init }: { plant: Plan
       if (!r.productId || r.referenceDose) return r
       const product = products.find(p => p.productId === r.productId)
       if (!product) return r
-      return { ...r, npk: product.npk, referenceDose: product.referenceDose, form: product.form, elementalNpk: product.elementalNpk, density: product.density }
+      return { ...r, npk: product.npk, analysisUnknown: product.analysisUnknown, referenceDose: product.referenceDose, form: product.form, elementalNpk: product.elementalNpk, density: product.density }
     }))
   }, [products])
   const [mode, setMode] = useState<'wizard' | 'manual'>(logId ? 'manual' : 'wizard')
@@ -240,13 +241,14 @@ function WateringForm({ plant, datetime, onSuccess, logId, init }: { plant: Plan
     setNutrients(rows => rows.map((r, idx) => {
       if (idx !== i) return r
       if (!product) {
-        return { ...r, productId: undefined, npk: undefined, referenceDose: undefined, form: undefined, elementalNpk: undefined, density: undefined }
+        return { ...r, productId: undefined, npk: undefined, analysisUnknown: undefined, referenceDose: undefined, form: undefined, elementalNpk: undefined, density: undefined }
       }
       return {
         ...r,
         name: product.name,
         productId: product.productId,
         npk: product.npk,
+        analysisUnknown: product.analysisUnknown,
         referenceDose: product.referenceDose,
         form: product.form,
         elementalNpk: product.elementalNpk,
@@ -277,6 +279,7 @@ function WateringForm({ plant, datetime, onSuccess, logId, init }: { plant: Plan
         unit: doseUnit,
         productId: product.productId,
         npk: product.npk,
+        analysisUnknown: product.analysisUnknown,
         referenceDose: product.referenceDose,
         form: product.form,
         elementalNpk: product.elementalNpk,
@@ -298,18 +301,22 @@ function WateringForm({ plant, datetime, onSuccess, logId, init }: { plant: Plan
       name: string; amount: number; unit: string
       productId?: string; npk?: NPK; pctOfDose?: number
       deliveredN?: number; deliveredP?: number; deliveredK?: number
+      analysisUnknown?: boolean
     } = {
       name: n.name.trim(),
       amount: Number(n.amount),
       unit: n.unit,
     }
     if (n.productId) entry.productId = n.productId
-    if (n.npk) entry.npk = n.npk
+    // An unanalyzed product's zeros mean "unknown" -- snapshot the flag
+    // rather than a 0-0-0 npk or 0g delivered that would read as real.
+    if (n.analysisUnknown) entry.analysisUnknown = true
+    else if (n.npk) entry.npk = n.npk
     if (n.productId && n.referenceDose) {
       const batch = resolveBatch(n.form, n.referenceDose, batchAmount, unit, plant)
       const pct = batch ? computePctOfDose(Number(n.amount), n.unit, n.referenceDose, batch.amount, batch.unit) : undefined
       if (pct !== undefined) entry.pctOfDose = pct
-      if (n.elementalNpk && n.density) {
+      if (n.elementalNpk && n.density && !n.analysisUnknown) {
         const delivered = deliveredGrams(Number(n.amount), n.unit, n.referenceDose.unit, n.elementalNpk, n.density)
         if (delivered) {
           entry.deliveredN = delivered.n

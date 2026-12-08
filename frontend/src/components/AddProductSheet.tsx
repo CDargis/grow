@@ -45,6 +45,7 @@ export function AddProductSheet({ open, onClose, product }: Props) {
           brand:         product.brand,
           form:          product.form,
           npk:           product.npk,
+          analysisUnknown: product.analysisUnknown,
           referenceDose: product.referenceDose,
           density:           product.density,
           densityCalibrated: product.densityCalibrated,
@@ -126,20 +127,40 @@ export function AddProductSheet({ open, onClose, product }: Props) {
         </div>
 
         <div>
-          <label className={labelCls}>NPK</label>
+          <div className="flex items-center justify-between mb-1">
+            <label className={labelCls + ' mb-0'}>NPK</label>
+            <label className="flex items-center gap-1.5 text-xs text-dim">
+              <input
+                type="checkbox"
+                checked={!!form.analysisUnknown}
+                onChange={e => setForm(f => ({
+                  ...f,
+                  analysisUnknown: e.target.checked,
+                  npk: e.target.checked ? { n: 0, p: 0, k: 0 } : f.npk,
+                }))}
+              />
+              No published analysis
+            </label>
+          </div>
           <div className="grid grid-cols-3 gap-2">
             {(['n', 'p', 'k'] as const).map(key => (
               <input
                 key={key}
                 type="number"
                 step="0.1"
-                className={inputCls}
-                placeholder={key.toUpperCase()}
+                className={inputCls + ' disabled:opacity-40'}
+                disabled={!!form.analysisUnknown}
+                placeholder={form.analysisUnknown ? '?' : key.toUpperCase()}
                 value={form.npk[key] || ''}
                 onChange={e => setForm(f => ({ ...f, npk: { ...f.npk, [key]: Number(e.target.value) || 0 } }))}
               />
             ))}
           </div>
+          {form.analysisUnknown && (
+            <p className="text-[11px] text-muted mt-1">
+              Logged doses still count, but delivered N/P/K totals will show this as an unanalyzed input instead of zero.
+            </p>
+          )}
         </div>
 
         <div>

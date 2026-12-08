@@ -72,6 +72,15 @@ func resolveDensity(req model.CreateProductRequest) (float64, bool) {
 	return model.DefaultDensity(req.ReferenceDose.Unit)
 }
 
+// labelNPK zeroes the analysis for products with no published one, so a
+// stray value from the form can never leak into delivered-grams math.
+func labelNPK(req model.CreateProductRequest) model.NPK {
+	if req.AnalysisUnknown {
+		return model.NPK{}
+	}
+	return req.NPK
+}
+
 func (s *ProductStore) Create(ctx context.Context, userID string, req model.CreateProductRequest) (*model.Product, error) {
 	now := time.Now().UTC()
 	density, calibrated := resolveDensity(req)
@@ -81,8 +90,9 @@ func (s *ProductStore) Create(ctx context.Context, userID string, req model.Crea
 		Name:              req.Name,
 		Brand:             req.Brand,
 		Form:              req.Form,
-		NPK:               req.NPK,
-		ElementalNPK:      model.ElementalFromLabel(req.NPK),
+		NPK:               labelNPK(req),
+		AnalysisUnknown:   req.AnalysisUnknown,
+		ElementalNPK:      model.ElementalFromLabel(labelNPK(req)),
 		ReferenceDose:     req.ReferenceDose,
 		Density:           density,
 		DensityCalibrated: calibrated,
@@ -116,8 +126,9 @@ func (s *ProductStore) Update(ctx context.Context, productID string, req model.C
 	existing.Name = req.Name
 	existing.Brand = req.Brand
 	existing.Form = req.Form
-	existing.NPK = req.NPK
-	existing.ElementalNPK = model.ElementalFromLabel(req.NPK)
+	existing.NPK = labelNPK(req)
+	existing.AnalysisUnknown = req.AnalysisUnknown
+	existing.ElementalNPK = model.ElementalFromLabel(labelNPK(req))
 	existing.ReferenceDose = req.ReferenceDose
 	existing.Density = density
 	existing.DensityCalibrated = calibrated

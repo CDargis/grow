@@ -22,7 +22,7 @@ function ProductCard({ product, onEdit, onDelete }: { product: Product; onEdit: 
       <div className="flex-1 min-w-0">
         <p className="font-semibold text-primary truncate">{product.name}</p>
         <p className="text-xs text-dim truncate">
-          {product.brand ? `${product.brand} · ` : ''}NPK {n}-{p}-{k}
+          {product.brand ? `${product.brand} · ` : ''}{product.analysisUnknown ? 'NPK unknown' : `NPK ${n}-${p}-${k}`}
         </p>
         <p className="text-xs text-muted truncate">{doseText(product)}</p>
         {(product.stockQty ?? 0) > 0 && (

@@ -5,19 +5,19 @@ import "encoding/json"
 type LogType string
 
 const (
-	LogWatering           LogType = "watering"
-	LogFeeding            LogType = "feeding"
-	LogTraining           LogType = "training"
-	LogTrimming           LogType = "trimming"
-	LogSprout             LogType = "sprout"
-	LogTransplant         LogType = "transplant"
-	LogHeight             LogType = "height"
-	LogNote               LogType = "note"
-	LogPhoto              LogType = "photo"
-	LogPhaseChange        LogType = "phase_change"
-	LogEnvironmentChange  LogType = "environment_change"
-	LogLightingChange     LogType = "lighting_change"
-	LogVPDChange          LogType = "vpd_change"
+	LogWatering          LogType = "watering"
+	LogFeeding           LogType = "feeding"
+	LogTraining          LogType = "training"
+	LogTrimming          LogType = "trimming"
+	LogSprout            LogType = "sprout"
+	LogTransplant        LogType = "transplant"
+	LogHeight            LogType = "height"
+	LogNote              LogType = "note"
+	LogPhoto             LogType = "photo"
+	LogPhaseChange       LogType = "phase_change"
+	LogEnvironmentChange LogType = "environment_change"
+	LogLightingChange    LogType = "lighting_change"
+	LogVPDChange         LogType = "vpd_change"
 )
 
 type Log struct {
@@ -68,6 +68,9 @@ type NutrientEntry struct {
 	DeliveredN *float64 `json:"deliveredN,omitempty"`
 	DeliveredP *float64 `json:"deliveredP,omitempty"`
 	DeliveredK *float64 `json:"deliveredK,omitempty"`
+	// Snapshotted from Product.AnalysisUnknown: the product was applied but
+	// has no published NPK, so no delivered grams exist for it.
+	AnalysisUnknown bool `json:"analysisUnknown,omitempty"`
 }
 
 type FeedingData struct {

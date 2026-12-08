@@ -19,51 +19,57 @@ type NPK struct {
 type ReferenceDose struct {
 	Min           float64 `dynamodbav:"min"           json:"min"`
 	Max           float64 `dynamodbav:"max"           json:"max"`
-	Unit          string  `dynamodbav:"unit"          json:"unit"`          // ml | oz | g | tsp | tbsp
+	Unit          string  `dynamodbav:"unit"          json:"unit"` // ml | oz | g | tsp | tbsp
 	PerVolume     float64 `dynamodbav:"perVolume"     json:"perVolume"`
 	PerVolumeUnit string  `dynamodbav:"perVolumeUnit" json:"perVolumeUnit"` // gal | l
 }
 
 type Product struct {
-	ProductID     string        `dynamodbav:"productId"     json:"productId"`
-	UserID        string        `dynamodbav:"userId"        json:"userId"`
-	Name          string        `dynamodbav:"name"          json:"name"`
-	Brand         string        `dynamodbav:"brand"         json:"brand,omitempty"`
-	Form          ProductForm   `dynamodbav:"form"          json:"form"`
-	NPK           NPK           `dynamodbav:"npk"           json:"npk"`
+	ProductID string      `dynamodbav:"productId"     json:"productId"`
+	UserID    string      `dynamodbav:"userId"        json:"userId"`
+	Name      string      `dynamodbav:"name"          json:"name"`
+	Brand     string      `dynamodbav:"brand"         json:"brand,omitempty"`
+	Form      ProductForm `dynamodbav:"form"          json:"form"`
+	NPK       NPK         `dynamodbav:"npk"           json:"npk"`
+	// AnalysisUnknown marks a product sold without a guaranteed analysis
+	// (e.g. a super soil). NPK/ElementalNPK are forced to zero, and logs
+	// snapshot the flag instead of delivered grams, so totals can say
+	// "plus unanalyzed inputs" rather than counting it as a real zero.
+	AnalysisUnknown bool `dynamodbav:"analysisUnknown"   json:"analysisUnknown"`
 	// ElementalNPK is derived from NPK (the label's guaranteed analysis,
 	// which reports P/K as oxides) at write time -- never entered directly,
 	// never recomputed ad hoc elsewhere. All delivered-grams math uses this,
 	// never the label form.
-	ElementalNPK      NPK           `dynamodbav:"elementalNpk"      json:"elementalNpk"`
-	ReferenceDose     ReferenceDose `dynamodbav:"referenceDose"     json:"referenceDose"`
+	ElementalNPK  NPK           `dynamodbav:"elementalNpk"      json:"elementalNpk"`
+	ReferenceDose ReferenceDose `dynamodbav:"referenceDose"     json:"referenceDose"`
 	// Density is grams per one ReferenceDose.Unit -- lets delivered-grams
 	// math convert a dose amount into mass. Defaulted by unit (see
 	// DefaultDensity); DensityCalibrated is false until the user has
 	// actually weighed the product (only meaningful for tbsp/tsp units,
 	// where bulk density genuinely varies -- ml/oz/g get a trustworthy
 	// default and are never flagged).
-	Density           float64       `dynamodbav:"density"           json:"density,omitempty"`
-	DensityCalibrated bool          `dynamodbav:"densityCalibrated" json:"densityCalibrated"`
-	StockQty      float64       `dynamodbav:"stockQty"      json:"stockQty,omitempty"`
-	StockUnit     string        `dynamodbav:"stockUnit"     json:"stockUnit,omitempty"`
-	Notes         string        `dynamodbav:"notes"         json:"notes,omitempty"`
-	CreatedAt     string        `dynamodbav:"createdAt"     json:"createdAt"`
+	Density           float64 `dynamodbav:"density"           json:"density,omitempty"`
+	DensityCalibrated bool    `dynamodbav:"densityCalibrated" json:"densityCalibrated"`
+	StockQty          float64 `dynamodbav:"stockQty"      json:"stockQty,omitempty"`
+	StockUnit         string  `dynamodbav:"stockUnit"     json:"stockUnit,omitempty"`
+	Notes             string  `dynamodbav:"notes"         json:"notes,omitempty"`
+	CreatedAt         string  `dynamodbav:"createdAt"     json:"createdAt"`
 }
 
 type CreateProductRequest struct {
-	Name          string        `json:"name"`
-	Brand         string        `json:"brand,omitempty"`
-	Form          ProductForm   `json:"form"`
-	NPK           NPK           `json:"npk"`
-	ReferenceDose ReferenceDose `json:"referenceDose"`
+	Name            string        `json:"name"`
+	Brand           string        `json:"brand,omitempty"`
+	Form            ProductForm   `json:"form"`
+	NPK             NPK           `json:"npk"`
+	AnalysisUnknown bool          `json:"analysisUnknown,omitempty"`
+	ReferenceDose   ReferenceDose `json:"referenceDose"`
 	// Density/DensityCalibrated are optional -- when omitted (Density == 0),
 	// the store fills in the unit-appropriate default.
 	Density           float64 `json:"density,omitempty"`
 	DensityCalibrated bool    `json:"densityCalibrated,omitempty"`
-	StockQty      float64       `json:"stockQty,omitempty"`
-	StockUnit     string        `json:"stockUnit,omitempty"`
-	Notes         string        `json:"notes,omitempty"`
+	StockQty          float64 `json:"stockQty,omitempty"`
+	StockUnit         string  `json:"stockUnit,omitempty"`
+	Notes             string  `json:"notes,omitempty"`
 }
 
 // ElementalFromLabel converts a label's guaranteed analysis (P as P2O5, K as

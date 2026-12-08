@@ -55,6 +55,9 @@ be able to restyle the page.
 5. **Total NPK inputs**, in whole grams of elemental N/P/K.
    - **Feed:** sum `deliveredN/P/K` across every `watering` log's `nutrients[]`.
      Nil means unknown — sum what exists and mention the gap.
+     Entries with `analysisUnknown: true` (e.g. a super soil top-dress) have
+     no published NPK: they add nothing to the sum, and `npkSource` must say
+     the total excludes them, by name. Never estimate their NPK.
    - **Soil:** look up the transplant log's `medium` string in
      `shares/media.json` and compute:
      ```
@@ -65,6 +68,9 @@ be able to restyle the page.
      If the medium isn't in `media.json`, **ask for the bag's guaranteed
      analysis, weight and cubic feet** and add the entry. Don't guess from
      memory — these numbers go on a permanent label.
+     If the grower confirms the medium has **no** published analysis (a super
+     soil), add it with `"ga": null` and exclude it from the total the same way
+     as an unanalyzed feed — named in `npkSource`.
    - **The soil is not optional.** For Sunny it was 80% of total nitrogen.
      Feed-only reads K-dominant; total inputs reads N-dominant. Opposite stories,
      and the feed-only one is wrong.
