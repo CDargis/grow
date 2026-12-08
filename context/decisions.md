@@ -1,5 +1,13 @@
 # grow — Decisions
 
+## One design system for both faces: app UI and label (2026-12-08)
+The "Casimir Botanicals" Design System artifact (https://claude.ai/artifact/HVaft1qeguBzEE7rVgx1o8)
+holds both surfaces as one brand: the dark app theme (un-prefixed tokens from
+`frontend/tailwind.config.ts`, Inter) and the cream-paper share/label page (`label-` tokens and the
+self-hosted fonts from `shares/template.html`). Both are single-theme on purpose. Read its README before
+building new UI or restyling the share page. The code stays the source of truth: when the Tailwind
+config or the template changes, update the system too.
+
 ## Products without a published analysis are flagged, never estimated (2026-12-08)
 Some products (California Super Soil) ship with no guaranteed analysis. `Product.analysisUnknown`
 forces NPK to 0-0-0 server-side, and feed log entries snapshot `analysisUnknown: true` in place of
