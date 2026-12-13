@@ -249,15 +249,21 @@ function NutrientList({ nutrients }: { nutrients: NutrientEntry[] }) {
   )
 }
 
-function elapsed(dateStr: string): string {
-  const days = Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000)
-  if (days === 0) return 'today'
+// endStr freezes the count at a past date (an archived or dead plant); without it the count runs to today.
+function elapsed(dateStr: string, endStr?: string): string {
+  const end  = endStr ? new Date(endStr).getTime() : Date.now()
+  const days = Math.max(0, Math.floor((end - new Date(dateStr).getTime()) / 86400000))
+  if (days === 0) return endStr ? 'same day' : 'today'
   if (days < 7) return `${days} ${days === 1 ? 'day' : 'days'}`
   const weeks = Math.floor(days / 7)
   const rem   = days % 7
   const wLabel = `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`
   const base   = rem === 0 ? wLabel : `${wLabel} and ${rem} ${rem === 1 ? 'day' : 'days'}`
   return `${base} (${days} days)`
+}
+
+function formatShortDate(date: string): string {
+  return new Date(date.slice(0, 10) + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 function todayDate() {
@@ -908,7 +914,38 @@ export function PlantDetailPage() {
     if (plant.phase === 'seedling') return plant.phaseStartDate
     return undefined
   })()
+  // Archived and dead plants stop counting. The summary runs to harvest if there was one,
+  // otherwise to the day the plant was archived or died.
+  const ended = plant?.phase === 'archived' || plant?.phase === 'dead'
+  const harvestDate = logs
+    ?.filter(l => l.logType === 'phase_change' && (l.data as any).toPhase === 'harvest')
+    .map(l => l.date)
+    .sort()[0]
+  const endDate  = ended ? (harvestDate ?? plant?.phaseStartDate) : undefined
+  const endLabel = harvestDate ? 'harvest' : plant?.phase === 'dead' ? 'death' : 'archive'
   const journalLogs = logs?.filter((l: Log) => l.date === journalDate) ?? []
+
+  function ageLines(sproutClass: string, ageClass: string) {
+    if (!plant) return null
+    if (ended && endDate) {
+      return (
+        <>
+          <span className="text-xs" style={{ color: PHASE_HEX[plant.phase] }}>
+            {plant.phase === 'dead' ? 'Died' : 'Archived'} {formatShortDate(plant.phaseStartDate)}
+          </span>
+          {sproutDate && <span className={`text-xs ${sproutClass}`}>{elapsed(sproutDate, endDate)} sprout to {endLabel}</span>}
+          <span className={`text-xs ${ageClass}`}>{elapsed(plantStartDate, endDate)} start to {endLabel}</span>
+        </>
+      )
+    }
+    return (
+      <>
+        <span className="text-xs" style={{ color: PHASE_HEX[plant.phase] }}>{elapsed(plant.phaseStartDate)} in {plant.phase}</span>
+        {sproutDate && <span className={`text-xs ${sproutClass}`}>{elapsed(sproutDate)} from sprout</span>}
+        <span className={`text-xs ${ageClass}`}>{elapsed(plantStartDate)} old</span>
+      </>
+    )
+  }
 
   function toggleView() {
     setView(v => v === 'journal' ? 'timeline' : 'journal')
@@ -971,9 +1008,7 @@ export function PlantDetailPage() {
                 <h1 className="font-bold text-xl text-white leading-tight truncate">{plant.name}</h1>
                 <p className="text-sm text-white/70 truncate">{plant.strain}</p>
                 <div className="flex flex-col gap-px mt-0.5">
-                  <span className="text-xs" style={{ color: PHASE_HEX[plant.phase] }}>{elapsed(plant.phaseStartDate)} in {plant.phase}</span>
-                  {sproutDate && <span className="text-xs text-amber-300">{elapsed(sproutDate)} from sprout</span>}
-                  <span className="text-xs text-white/40">{elapsed(plantStartDate)} old</span>
+                  {ageLines('text-amber-300', 'text-white/40')}
                 </div>
               </div>
               <button
@@ -1001,9 +1036,7 @@ export function PlantDetailPage() {
             <h1 className="font-semibold text-primary">{plant.name}</h1>
             <p className="text-xs text-dim truncate">{plant.strain}</p>
             <div className="flex flex-col gap-px">
-              <span className="text-xs" style={{ color: PHASE_HEX[plant.phase] }}>{elapsed(plant.phaseStartDate)} in {plant.phase}</span>
-              {sproutDate && <span className="text-xs text-amber-400">{elapsed(sproutDate)} from sprout</span>}
-              <span className="text-xs text-muted">{elapsed(plantStartDate)} old</span>
+              {ageLines('text-amber-400', 'text-muted')}
             </div>
           </div>
           <button
