@@ -249,11 +249,9 @@ function NutrientList({ nutrients }: { nutrients: NutrientEntry[] }) {
   )
 }
 
-// endStr freezes the count at a past date (an archived or dead plant); without it the count runs to today.
-function elapsed(dateStr: string, endStr?: string): string {
-  const end  = endStr ? new Date(endStr).getTime() : Date.now()
-  const days = Math.max(0, Math.floor((end - new Date(dateStr).getTime()) / 86400000))
-  if (days === 0) return endStr ? 'same day' : 'today'
+function elapsed(dateStr: string): string {
+  const days = Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000)
+  if (days === 0) return 'today'
   if (days < 7) return `${days} ${days === 1 ? 'day' : 'days'}`
   const weeks = Math.floor(days / 7)
   const rem   = days % 7
@@ -350,9 +348,18 @@ function buildPhasePeriods(plant: Plant, logs: Log[]): PhasePeriod[] {
   return periods
 }
 
+function daysBetween(startDate: string, endDate: string): number {
+  return Math.max(0, Math.round(
+    (new Date(endDate.slice(0, 10) + 'T00:00:00').getTime() - new Date(startDate.slice(0, 10) + 'T00:00:00').getTime()) / 86400000))
+}
+
 function phaseDuration(startDate: string, endDate: string | null): string {
   const end   = endDate ? new Date(endDate + 'T00:00:00') : new Date()
   const days  = Math.max(0, Math.floor((end.getTime() - new Date(startDate + 'T00:00:00').getTime()) / 86400000))
+  return formatDays(days)
+}
+
+function formatDays(days: number): string {
   if (days < 7)  return `${days}d`
   const weeks = Math.floor(days / 7)
   const rem   = days % 7
@@ -925,6 +932,18 @@ export function PlantDetailPage() {
   const endLabel = harvestDate ? 'harvest' : plant?.phase === 'dead' ? 'death' : 'archive'
   const journalLogs = logs?.filter((l: Log) => l.date === journalDate) ?? []
 
+  // Veg, flower and drying lengths for the ended summary, summed in case a plant went back into a phase.
+  const stageLengths = (() => {
+    if (!ended || !plant || !logs) return []
+    const periods = buildPhasePeriods(plant, logs)
+    return (['veg', 'flower', 'drying'] as PlantPhase[]).flatMap(phase => {
+      const mine = periods.filter(p => p.phase === phase && p.endDate)
+      if (mine.length === 0) return []
+      const days = mine.reduce((sum, p) => sum + daysBetween(p.startDate, p.endDate!), 0)
+      return [{ phase, days }]
+    })
+  })()
+
   function ageLines(sproutClass: string, ageClass: string) {
     if (!plant) return null
     if (ended && endDate) {
@@ -933,8 +952,22 @@ export function PlantDetailPage() {
           <span className="text-xs" style={{ color: PHASE_HEX[plant.phase] }}>
             {plant.phase === 'dead' ? 'Died' : 'Archived'} {formatShortDate(plant.phaseStartDate)}
           </span>
-          {sproutDate && <span className={`text-xs ${sproutClass}`}>{elapsed(sproutDate, endDate)} sprout to {endLabel}</span>}
-          <span className={`text-xs ${ageClass}`}>{elapsed(plantStartDate, endDate)} start to {endLabel}</span>
+          {stageLengths.length > 0 && (
+            <span className="text-xs">
+              {stageLengths.map(({ phase, days }, i) => (
+                <span key={phase}>
+                  {i > 0 && <span className={ageClass}> · </span>}
+                  <span style={{ color: PHASE_HEX[phase] }}>
+                    <span className="capitalize">{phase}</span> {formatDays(days)}
+                  </span>
+                </span>
+              ))}
+            </span>
+          )}
+          <span className={`text-xs ${ageClass}`}>
+            {sproutDate && <><span className={sproutClass}>{formatDays(daysBetween(sproutDate, endDate))} from sprout</span> · </>}
+            {formatDays(daysBetween(plantStartDate, endDate))} total, to {endLabel}
+          </span>
         </>
       )
     }
