@@ -5,7 +5,7 @@ import { ArrowLeft, AlertTriangle } from 'lucide-react'
 import { api } from '@/api/client'
 import type { Batch, BatchInput, BatchProfile, Compound, Lot, Plant } from '@/types'
 import { batchDateLabel, fmtMg, SOURCE_STYLE } from '@/lib/oilDisplay'
-import { ProvenanceChips, ProvenanceLegend } from '@/components/oils/Provenance'
+import { LotProvenanceBadge, ProvenanceChips, ProvenanceLegend } from '@/components/oils/Provenance'
 import { CoaLinks } from '@/components/oils/CoaLinks'
 
 // The ROBP (Record of Batch Profile): one batch's inputs and its calculated
@@ -175,7 +175,17 @@ function InputRow({ input, lookups }: { input: BatchInput; lookups: Lookups }) {
           title={lot ? `${lot.supplier} · ${lot.product}` : 'Lot'}
           sub={lot ? `lot ${lot.supplierLotNumber}` : input.lotId}
           grams={input.grams}
-          extra={lot && <CoaLinks url={lot.coaUrl} s3Key={lot.coaS3Key} />}
+          extra={lot && (
+            <div className="space-y-1">
+              {lot.profileSource && lot.profileSource !== 'coa' && (
+                <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                  <LotProvenanceBadge lot={lot} />
+                  {lot.sourceNote && <span className="text-dim">{lot.sourceNote}</span>}
+                </div>
+              )}
+              <CoaLinks url={lot.coaUrl} s3Key={lot.coaS3Key} />
+            </div>
+          )}
         />
       )
     }

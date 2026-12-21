@@ -50,21 +50,37 @@ func (c Confidence) Valid() bool {
 	return false
 }
 
-// ProfileSource says where a flower input's starting numbers came from.
-// Informational: it's shown on the ROBP but doesn't change the math. Chris
-// weighs it into the single confidence rating himself.
+// ProfileSource says where a profile's numbers came from.
+//
+// On a flower input it is informational: shown on the ROBP, but it doesn't
+// change the math (Chris weighs it into the input's confidence himself).
+//
+// On a lot it does change the math: only coa counts as lab. Any other source
+// means the numbers were borrowed or estimated, and the lot contributes at
+// its own confidence, like a flower input.
 type ProfileSource string
 
 const (
-	ProfileFromCOA     ProfileSource = "coa"     // the flower's own lab COA
-	ProfileFromLabel   ProfileSource = "label"   // a retail label's %
-	ProfileFromBreeder ProfileSource = "breeder" // seed bank / breeder's stated range
-	ProfileFromGuess   ProfileSource = "guess"
+	ProfileFromCOA       ProfileSource = "coa"        // this flower's / this lot's own lab COA
+	ProfileFromSisterLot ProfileSource = "sister_lot" // lots only: another lot's COA, same product
+	ProfileFromLabel     ProfileSource = "label"      // a retail label's %
+	ProfileFromBreeder   ProfileSource = "breeder"    // flower only: seed bank / breeder's stated range
+	ProfileFromGuess     ProfileSource = "guess"
 )
 
+// Valid reports whether p is allowed on a flower input.
 func (p ProfileSource) Valid() bool {
 	switch p {
 	case ProfileFromCOA, ProfileFromLabel, ProfileFromBreeder, ProfileFromGuess:
+		return true
+	}
+	return false
+}
+
+// ValidForLot reports whether p is allowed on a lot.
+func (p ProfileSource) ValidForLot() bool {
+	switch p {
+	case ProfileFromCOA, ProfileFromSisterLot, ProfileFromLabel, ProfileFromGuess:
 		return true
 	}
 	return false
@@ -156,12 +172,29 @@ type Lot struct {
 	COAURL            string  `dynamodbav:"coaUrl"            json:"coaUrl,omitempty"`
 	// COAS3Key is set once the COA at COAURL has been copied to S3. Absent
 	// means "not archived" (no URL, or the fetch failed).
-	COAS3Key  string  `dynamodbav:"coaS3Key"  json:"coaS3Key,omitempty"`
-	Profile   Profile `dynamodbav:"profile"   json:"profile"`
-	Notes     string  `dynamodbav:"notes"     json:"notes,omitempty"`
-	CreatedAt string  `dynamodbav:"createdAt" json:"createdAt"`
-	UpdatedAt string  `dynamodbav:"updatedAt" json:"updatedAt,omitempty"`
+	COAS3Key string  `dynamodbav:"coaS3Key"  json:"coaS3Key,omitempty"`
+	Profile  Profile `dynamodbav:"profile"   json:"profile"`
+	// Provenance. Lots recorded before these existed have none set, and are
+	// read as coa (lab): see Source. Confidence is set only when the source
+	// isn't coa; SourceNote says where borrowed numbers came from.
+	ProfileSource ProfileSource `dynamodbav:"profileSource,omitempty" json:"profileSource,omitempty"`
+	Confidence    Confidence    `dynamodbav:"confidence,omitempty"    json:"confidence,omitempty"`
+	SourceNote    string        `dynamodbav:"sourceNote,omitempty"    json:"sourceNote,omitempty"`
+	Notes         string        `dynamodbav:"notes"     json:"notes,omitempty"`
+	CreatedAt     string        `dynamodbav:"createdAt" json:"createdAt"`
+	UpdatedAt     string        `dynamodbav:"updatedAt" json:"updatedAt,omitempty"`
 }
+
+// Source is the lot's effective profile source: missing means coa.
+func (l Lot) Source() ProfileSource {
+	if l.ProfileSource == "" {
+		return ProfileFromCOA
+	}
+	return l.ProfileSource
+}
+
+// IsLab reports whether the lot's numbers come from its own COA.
+func (l Lot) IsLab() bool { return l.Source() == ProfileFromCOA }
 
 // BatchInput is one ingredient. Which fields apply depends on Kind:
 //   - lot:      LotID
@@ -337,6 +370,16 @@ func (l Lot) Validate() error {
 	}
 	if err := l.Profile.Validate(); err != nil {
 		errs = append(errs, fmt.Errorf("profile: %w", err))
+	}
+	switch {
+	case !l.Source().ValidForLot():
+		errs = append(errs, fmt.Errorf("profileSource %q must be coa, sister_lot, label or guess", l.ProfileSource))
+	case l.IsLab():
+		if l.Confidence != "" {
+			errs = append(errs, errors.New("confidence only applies when profileSource isn't coa (a lot's own COA is lab data)"))
+		}
+	case !l.Confidence.Valid():
+		errs = append(errs, fmt.Errorf("profileSource %s needs confidence low, medium or high (got %q)", l.ProfileSource, l.Confidence))
 	}
 	return errors.Join(errs...)
 }

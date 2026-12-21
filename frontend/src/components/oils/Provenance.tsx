@@ -1,4 +1,4 @@
-import type { Compound, ProvenanceSource } from '@/types'
+import type { Compound, Lot, LotProfileSource, ProvenanceSource } from '@/types'
 import { SOURCE_ORDER, SOURCE_STYLE } from '@/lib/oilDisplay'
 
 // Where a compound's number comes from, as small tinted pills: one per
@@ -41,5 +41,24 @@ export function ProvenanceLegend() {
         </span>
       ))}
     </div>
+  )
+}
+
+const LOT_SOURCE_LABEL: Record<LotProfileSource, string> = {
+  coa: 'own COA',
+  sister_lot: 'sister lot',
+  label: 'label',
+  guess: 'guess',
+}
+
+// A lot without its own COA: its numbers count as estimates at its confidence.
+// Lots with their own COA (or recorded before provenance existed) show nothing.
+export function LotProvenanceBadge({ lot, className = '' }: { lot: Lot; className?: string }) {
+  const source = lot.profileSource ?? 'coa'
+  if (source === 'coa' || !lot.confidence) return null
+  return (
+    <span className={className}>
+      <Chip source={lot.confidence}>estimated ({lot.confidence}) · {LOT_SOURCE_LABEL[source]}</Chip>
+    </span>
   )
 }

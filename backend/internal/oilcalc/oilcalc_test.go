@@ -334,3 +334,75 @@ func TestLotGramsThroughBatches(t *testing.T) {
 		t.Errorf("missing batch err = %v, want ErrNotFound", err)
 	}
 }
+
+// ── Lot provenance ───────────────────────────────────────────────────────────
+
+// isoBatchFrom dilutes 3 g of one lot into 30 g of oil.
+func isoBatchFrom(lotID string) model.Batch {
+	return model.Batch{
+		BatchID: "b-iso", Code: "ISO-261024", Type: model.BatchISO,
+		Inputs:        []model.BatchInput{{Kind: model.InputLot, LotID: lotID, Grams: 3}},
+		DensityGPerMl: 0.94, TotalGrams: 30,
+	}
+}
+
+func TestLotWithOwnCOAIsLab(t *testing.T) {
+	lot := isoLot
+	lot.ProfileSource = model.ProfileFromCOA
+	p, err := New([]model.Lot{lot}, []model.Batch{isoBatchFrom(lot.LotID)}).Batch("b-iso")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cbd := compound(t, p, "cbd")
+	approx(t, "lab share", cbd.Shares[SourceLab], 1)
+	if len(cbd.Shares) != 1 {
+		t.Errorf("shares = %v, want lab only", cbd.Shares)
+	}
+}
+
+// Numbers borrowed from a sister lot count as estimated at the lot's
+// confidence, never lab -- including a 0 ("not detected") line.
+func TestSisterLotIsEstimated(t *testing.T) {
+	lot := isoLot
+	lot.ProfileSource, lot.Confidence = model.ProfileFromSisterLot, model.ConfidenceHigh
+	p, err := New([]model.Lot{lot}, []model.Batch{isoBatchFrom(lot.LotID)}).Batch("b-iso")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cbd := compound(t, p, "cbd")
+	approx(t, "CBD mg/g", cbd.MgPerG, 99)
+	approx(t, "high share", cbd.Shares[SourceHigh], 1)
+	if _, ok := cbd.Shares[SourceLab]; ok {
+		t.Errorf("CBD shares = %v, want no lab", cbd.Shares)
+	}
+	thc := compound(t, p, "d9thc")
+	approx(t, "THC (ND) high share", thc.Shares[SourceHigh], 1)
+	approx(t, "total CBD high share", p.TotalCBD.Shares[SourceHigh], 1)
+}
+
+// A coa lot and a sister_lot lot in one batch split by mg contributed:
+// 1 g at 990 (lab) + 1 g at 660 (medium) → 990/1650 = 60% lab, 40% medium.
+func TestMixedLotsShareByContribution(t *testing.T) {
+	sister := model.Lot{
+		LotID: "lot-sis", Supplier: "Red Mesa", Product: "distillate", SupplierLotNumber: "2411",
+		Profile:       model.Profile{Cannabinoids: map[string]float64{"cbd": 660}},
+		ProfileSource: model.ProfileFromSisterLot, Confidence: model.ConfidenceMedium,
+		SourceNote: "values from sister lot 2410",
+	}
+	b := model.Batch{
+		BatchID: "b-mix", Code: "ISO-261101", Type: model.BatchISO,
+		Inputs: []model.BatchInput{
+			{Kind: model.InputLot, LotID: isoLot.LotID, Grams: 1},
+			{Kind: model.InputLot, LotID: sister.LotID, Grams: 1},
+		},
+		DensityGPerMl: 0.94, TotalGrams: 10,
+	}
+	p, err := New([]model.Lot{isoLot, sister}, []model.Batch{b}).Batch("b-mix")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cbd := compound(t, p, "cbd")
+	approx(t, "CBD mg/g", cbd.MgPerG, 165)
+	approx(t, "lab share", cbd.Shares[SourceLab], 0.6)
+	approx(t, "medium share", cbd.Shares[SourceMedium], 0.4)
+}

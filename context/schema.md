@@ -131,6 +131,11 @@ interface Lot {
   coaUrl?: string;
   coaS3Key?: string;              // archived copy in grow-media; absent = not archived
   profile: Profile;
+  // Provenance. Missing profileSource = 'coa' (no migration). Only 'coa' counts as lab;
+  // anything else contributes as an estimate at `confidence` (required then, absent for coa).
+  profileSource?: 'coa' | 'sister_lot' | 'label' | 'guess';
+  confidence?: 'low' | 'medium' | 'high';
+  sourceNote?: string;            // e.g. "values from sister lot BSO26-511"
   notes?: string;
   createdAt: string;
   updatedAt?: string;

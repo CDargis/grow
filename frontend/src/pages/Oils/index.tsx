@@ -5,7 +5,7 @@ import { ChevronRight, AlertTriangle, FileText } from 'lucide-react'
 import { api } from '@/api/client'
 import type { BatchView, Compound, Lot } from '@/types'
 import { batchDateLabel, fmtMg, lotTotal } from '@/lib/oilDisplay'
-import { ProvenanceChips } from '@/components/oils/Provenance'
+import { ProvenanceChips, LotProvenanceBadge } from '@/components/oils/Provenance'
 import { CoaLinks } from '@/components/oils/CoaLinks'
 import { DoseTab } from './Dose'
 
@@ -141,7 +141,10 @@ function LotCard({ lot }: { lot: Lot }) {
   const thc = lotTotal(lot.profile, 'd9thc', 'thca')
   return (
     <div className="p-4 bg-surface rounded-xl border border-border">
-      <p className="font-semibold text-primary truncate">{lot.supplier} · {lot.product}</p>
+      <div className="flex items-center gap-2">
+        <p className="font-semibold text-primary truncate">{lot.supplier} · {lot.product}</p>
+        <LotProvenanceBadge lot={lot} className="ml-auto flex-shrink-0" />
+      </div>
       <p className="text-xs text-dim">
         Lot <span className="font-mono">{lot.supplierLotNumber}</span>
         {lot.gramsPurchased ? ` · ${lot.gramsPurchased} g` : ''}
@@ -153,6 +156,7 @@ function LotCard({ lot }: { lot: Lot }) {
       <div className="mt-2">
         <CoaLinks url={lot.coaUrl} s3Key={lot.coaS3Key} />
       </div>
+      {lot.sourceNote && <p className="text-xs text-dim mt-2">{lot.sourceNote}</p>}
       {lot.notes && <p className="text-xs text-muted mt-2">{lot.notes}</p>}
     </div>
   )

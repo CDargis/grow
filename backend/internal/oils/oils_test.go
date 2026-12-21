@@ -498,3 +498,71 @@ func TestCOAURLOnlyOnFlower(t *testing.T) {
 		t.Errorf("err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestLotProvenance(t *testing.T) {
+	svc, _ := newSvc()
+	ctx := context.Background()
+
+	// Borrowed numbers need a confidence.
+	req := isoLotReq()
+	req.ProfileSource = model.ProfileFromSisterLot
+	if _, err := svc.CreateLot(ctx, user, req); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("sister_lot without confidence: err = %v, want ErrInvalid", err)
+	}
+	req.Confidence, req.SourceNote = model.ConfidenceHigh, "  values from sister lot 2409 "
+	res, err := svc.CreateLot(ctx, user, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Lot.SourceNote != "values from sister lot 2409" {
+		t.Errorf("sourceNote = %q", res.Lot.SourceNote)
+	}
+	iso, err := svc.CreateBatch(ctx, user, isoBatchReq(res.Lot.LotID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := iso.Profile.TotalCBD.Shares; math.Abs(s["high"]-1) > 1e-9 {
+		t.Errorf("total CBD shares = %v, want all high", s)
+	}
+
+	// Lowering confidence ripples.
+	low := model.ConfidenceLow
+	upd, err := svc.UpdateLot(ctx, user, res.Lot.LotID, UpdateLotRequest{Confidence: &low})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(upd.Affected) != 1 || upd.Affected[0].Code != "ISO-261024" {
+		t.Errorf("confidence change affected = %+v", upd.Affected)
+	}
+
+	// The lot's own COA arrives: switching to coa clears confidence, ripples,
+	// and the batch reads as lab again.
+	coa := model.ProfileFromCOA
+	upd, err = svc.UpdateLot(ctx, user, res.Lot.LotID, UpdateLotRequest{ProfileSource: &coa})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if upd.Lot.Confidence != "" {
+		t.Errorf("confidence after coa = %q, want cleared", upd.Lot.Confidence)
+	}
+	if len(upd.Affected) != 1 {
+		t.Errorf("source change affected = %+v", upd.Affected)
+	}
+	got, err := svc.GetBatch(ctx, user, "ISO-261024")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := got.Profile.TotalCBD.Shares; math.Abs(s["lab"]-1) > 1e-9 {
+		t.Errorf("total CBD shares after coa = %v, want all lab", s)
+	}
+
+	// A sourceNote-only edit doesn't change numbers.
+	note := "COA received"
+	upd, err = svc.UpdateLot(ctx, user, res.Lot.LotID, UpdateLotRequest{SourceNote: &note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(upd.Affected) != 0 {
+		t.Errorf("note edit affected = %+v", upd.Affected)
+	}
+}

@@ -4,8 +4,9 @@
 // batch flows into every blend made from it.
 //
 // Besides mg/g, every compound carries a provenance split: what share of
-// that compound's mg came from lab-backed numbers (lot COAs, batch lab COAs,
-// additives) versus flower estimates, broken down by the method's confidence.
+// that compound's mg came from lab-backed numbers (lots with their own COA,
+// batch lab COAs, additives) versus estimates (flower inputs, and lots whose
+// numbers are borrowed or estimated), broken down by confidence.
 // Shares are weighted by contribution (mg), not by grams of input.
 package oilcalc
 
@@ -203,7 +204,7 @@ func (c *Calculator) calculated(b model.Batch) (perGram, error) {
 			if !ok {
 				return nil, fmt.Errorf("batch %s input %d: lot %s: %w", b.Code, i, in.LotID, ErrNotFound)
 			}
-			addProfile(acc, lot.Profile, in.Grams, 1, SourceLab, false)
+			addProfile(acc, lot.Profile, in.Grams, 1, lotSource(lot), false)
 
 		case model.InputBatch:
 			src, err := c.effective(in.BatchID)
@@ -297,6 +298,15 @@ func addProfile(acc accumulator, p model.Profile, grams, factor float64, src Sou
 	for _, o := range p.Other {
 		acc.add(groupOther, strings.ToLower(strings.TrimSpace(o.Name)), o.Name, grams*o.MgPerG*factor, grams, src)
 	}
+}
+
+// lotSource is the provenance bucket a lot's numbers land in: lab only for
+// the lot's own COA, otherwise the lot's confidence.
+func lotSource(l model.Lot) Source {
+	if l.IsLab() {
+		return SourceLab
+	}
+	return Source(l.Confidence)
 }
 
 func fromLabProfile(p model.Profile) perGram {

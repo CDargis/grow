@@ -66,25 +66,31 @@ func NewService(lots LotRepo, batches BatchRepo, plants PlantLookup, archiver Ar
 // ── Requests / results ───────────────────────────────────────────────────────
 
 type CreateLotRequest struct {
-	Supplier          string        `json:"supplier"                 jsonschema:"who sold it, e.g. Red Mesa"`
-	Product           string        `json:"product"                  jsonschema:"what it is, e.g. CBD isolate or broad spectrum distillate"`
-	SupplierLotNumber string        `json:"supplierLotNumber"        jsonschema:"the supplier's lot or batch number printed on the jar and COA"`
-	GramsPurchased    float64       `json:"gramsPurchased,omitempty" jsonschema:"grams in the jar as bought"`
-	COAURL            string        `json:"coaUrl,omitempty"         jsonschema:"public link to the COA; the app downloads and keeps a copy"`
-	Profile           model.Profile `json:"profile"                  jsonschema:"every number on the COA, converted to mg/g"`
-	Notes             string        `json:"notes,omitempty"`
+	Supplier          string              `json:"supplier"                 jsonschema:"who sold it, e.g. Red Mesa"`
+	Product           string              `json:"product"                  jsonschema:"what it is, e.g. CBD isolate or broad spectrum distillate"`
+	SupplierLotNumber string              `json:"supplierLotNumber"        jsonschema:"the supplier's lot or batch number printed on the jar and COA"`
+	GramsPurchased    float64             `json:"gramsPurchased,omitempty" jsonschema:"grams in the jar as bought"`
+	COAURL            string              `json:"coaUrl,omitempty"         jsonschema:"public link to the COA; the app downloads and keeps a copy"`
+	Profile           model.Profile       `json:"profile"                  jsonschema:"every number on the COA, converted to mg/g"`
+	ProfileSource     model.ProfileSource `json:"profileSource,omitempty" jsonschema:"where the profile numbers came from: coa (this lot's own COA; the default), sister_lot (another lot's COA), label (retail label), guess. Never coa for borrowed numbers"`
+	Confidence        model.Confidence    `json:"confidence,omitempty"    jsonschema:"required unless profileSource is coa: low | medium | high, Chris's trust in the borrowed or estimated numbers"`
+	SourceNote        string              `json:"sourceNote,omitempty"    jsonschema:"where non-coa numbers came from, e.g. values from sister lot BSO26-511"`
+	Notes             string              `json:"notes,omitempty"`
 }
 
 // UpdateLotRequest is a patch: nil fields are left unchanged. Profile, when
 // given, replaces the whole profile.
 type UpdateLotRequest struct {
-	Supplier          *string        `json:"supplier,omitempty"`
-	Product           *string        `json:"product,omitempty"`
-	SupplierLotNumber *string        `json:"supplierLotNumber,omitempty"`
-	GramsPurchased    *float64       `json:"gramsPurchased,omitempty"`
-	COAURL            *string        `json:"coaUrl,omitempty"`
-	Profile           *model.Profile `json:"profile,omitempty" jsonschema:"replaces the whole profile, so send every value, not just the changed one"`
-	Notes             *string        `json:"notes,omitempty"`
+	Supplier          *string              `json:"supplier,omitempty"`
+	Product           *string              `json:"product,omitempty"`
+	SupplierLotNumber *string              `json:"supplierLotNumber,omitempty"`
+	GramsPurchased    *float64             `json:"gramsPurchased,omitempty"`
+	COAURL            *string              `json:"coaUrl,omitempty"`
+	Profile           *model.Profile       `json:"profile,omitempty" jsonschema:"replaces the whole profile, so send every value, not just the changed one"`
+	ProfileSource     *model.ProfileSource `json:"profileSource,omitempty" jsonschema:"coa | sister_lot | label | guess; switching to coa clears confidence"`
+	Confidence        *model.Confidence    `json:"confidence,omitempty"    jsonschema:"low | medium | high; required when profileSource isn't coa"`
+	SourceNote        *string              `json:"sourceNote,omitempty"`
+	Notes             *string              `json:"notes,omitempty"`
 }
 
 type LotResult struct {
@@ -185,6 +191,9 @@ func (s *Service) CreateLot(ctx context.Context, userID string, req CreateLotReq
 		GramsPurchased:    req.GramsPurchased,
 		COAURL:            strings.TrimSpace(req.COAURL),
 		Profile:           req.Profile,
+		ProfileSource:     req.ProfileSource,
+		Confidence:        req.Confidence,
+		SourceNote:        strings.TrimSpace(req.SourceNote),
 		Notes:             req.Notes,
 		CreatedAt:         now,
 	}
@@ -230,6 +239,23 @@ func (s *Service) UpdateLot(ctx context.Context, userID, lotID string, req Updat
 	if req.Profile != nil {
 		lot.Profile = *req.Profile
 	}
+	oldSource, oldConfidence := lot.Source(), lot.Confidence
+	if req.ProfileSource != nil {
+		lot.ProfileSource = *req.ProfileSource
+		// A lot's own COA is lab data and carries no confidence, so moving to
+		// coa drops the old rating unless the caller sent one (which then fails
+		// validation and says why).
+		if lot.IsLab() && req.Confidence == nil {
+			lot.Confidence = ""
+		}
+	}
+	if req.Confidence != nil {
+		lot.Confidence = *req.Confidence
+	}
+	if req.SourceNote != nil {
+		lot.SourceNote = strings.TrimSpace(*req.SourceNote)
+	}
+	provenanceChanged := lot.Source() != oldSource || lot.Confidence != oldConfidence
 	if req.Notes != nil {
 		lot.Notes = *req.Notes
 	}
@@ -256,7 +282,7 @@ func (s *Service) UpdateLot(ctx context.Context, userID, lotID string, req Updat
 	}
 	res.Lot = *lot
 
-	if req.Profile != nil {
+	if req.Profile != nil || provenanceChanged {
 		batches, err := s.batches.List(ctx, userID)
 		if err != nil {
 			// The lot is saved; only the ripple report is missing.

@@ -124,3 +124,30 @@ func TestProfileSourceValidation(t *testing.T) {
 		t.Error("profileSource on a lot input should be rejected")
 	}
 }
+
+func TestLotProvenanceValidation(t *testing.T) {
+	base := Lot{Supplier: "Red Mesa", Product: "isolate", SupplierLotNumber: "2410"}
+	cases := []struct {
+		name    string
+		source  ProfileSource
+		conf    Confidence
+		wantErr bool
+	}{
+		{"missing is coa", "", "", false},
+		{"coa", ProfileFromCOA, "", false},
+		{"coa with confidence", ProfileFromCOA, ConfidenceHigh, true},
+		{"missing with confidence", "", ConfidenceHigh, true},
+		{"sister_lot high", ProfileFromSisterLot, ConfidenceHigh, false},
+		{"label without confidence", ProfileFromLabel, "", true},
+		{"guess low", ProfileFromGuess, ConfidenceLow, false},
+		{"breeder is flower-only", ProfileFromBreeder, ConfidenceLow, true},
+		{"unknown", "rumor", ConfidenceLow, true},
+	}
+	for _, c := range cases {
+		l := base
+		l.ProfileSource, l.Confidence = c.source, c.conf
+		if err := l.Validate(); (err != nil) != c.wantErr {
+			t.Errorf("%s: err = %v, wantErr %v", c.name, err, c.wantErr)
+		}
+	}
+}

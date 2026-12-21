@@ -253,10 +253,17 @@ export interface Lot {
   coaUrl?: string
   coaS3Key?: string
   profile: OilProfile
+  // Provenance. Missing profileSource = 'coa' (the lot's own COA, counted as lab).
+  // Any other source is estimated at the lot's confidence.
+  profileSource?: LotProfileSource
+  confidence?: Confidence
+  sourceNote?: string
   notes?: string
   createdAt: string
   updatedAt?: string
 }
+
+export type LotProfileSource = 'coa' | 'sister_lot' | 'label' | 'guess'
 
 export interface BatchInput {
   kind: 'lot' | 'batch' | 'flower' | 'additive'

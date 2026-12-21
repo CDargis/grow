@@ -24,6 +24,10 @@ in the kitchen. Lots are what he bought (a supplier's jar with its COA). Batches
   calculated by the app from mg/g and density, so never send mg/mL.
 - COAs: read every value off the COA, not just CBD and THC. "ND" or "<LOQ" is 0. Values that
   have no key go in profile.other. Pass the COA's public link as coaUrl.
+- A lot counts as lab data only with its own COA. If there's no COA for this exact lot (numbers
+  borrowed from a sister lot, a label, or a guess), set the lot's profileSource and confidence and
+  say where the numbers came from in sourceNote. Never record borrowed numbers as coa. coaUrl is
+  optional and only ever links this lot's own COA.
 - Before create_lot, check list_lots for the same supplier and lot number and reuse it.
 - Batch codes are built by the app: [type]-<subType>-<discriminator>-[YYMMDD]-<batchDiscriminator>.
   Send the parts, not the code. Unknown date → omit it (code gets 000000).
@@ -77,8 +81,10 @@ func (d Deps) addOilTools(s *mcp.Server, userID string) {
 	// ── Lots ─────────────────────────────────────────────────────────────────
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "list_lots",
-		Description: "List every supplier lot (bought isolate, distillate, etc.) with its COA numbers in mg/g and whether the COA file is archived (coaS3Key set).",
+		Name: "list_lots",
+		Description: "List every supplier lot (bought isolate, distillate, etc.) with its numbers in mg/g, whether the COA file " +
+			"is archived (coaS3Key set), and its provenance: profileSource (missing = coa, the lot's own COA, counted as lab), " +
+			"confidence and sourceNote for lots whose numbers are borrowed or estimated.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 		lots, err := d.Oils.ListLots(ctx, userID)
@@ -92,7 +98,9 @@ func (d Deps) addOilTools(s *mcp.Server, userID string) {
 		Name: "create_lot",
 		Description: "Record a supplier lot from its COA. Check list_lots first; a lot with the same supplier " +
 			"and lot number is rejected. All COA values go in profile as mg/g. The app downloads the COA " +
-			"link and keeps a copy; if that fails the lot is still saved and archiveError says why.",
+			"link and keeps a copy; if that fails the lot is still saved and archiveError says why. " +
+			"If there's no COA for this exact lot, set profileSource (sister_lot, label or guess) and confidence, and " +
+			"explain in sourceNote; never record borrowed numbers as coa. coaUrl is optional and only links this lot's own COA.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args oils.CreateLotRequest) (*mcp.CallToolResult, any, error) {
 		return nil0(d.Oils.CreateLot(ctx, userID, args))
 	})
@@ -104,7 +112,8 @@ func (d Deps) addOilTools(s *mcp.Server, userID string) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "update_lot",
 		Description: "Fix or fill in a lot. Send only the fields that change; profile replaces the whole " +
-			"profile. Returns affected batches whose numbers changed as a result.",
+			"profile. Changing profile, profileSource or confidence recalculates every batch made from the lot and " +
+			"returns them as affected. Never set profileSource coa for numbers borrowed from another lot.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args updateLotArgs) (*mcp.CallToolResult, any, error) {
 		return nil0(d.Oils.UpdateLot(ctx, userID, args.LotID, args.Changes))
 	})
@@ -114,7 +123,8 @@ func (d Deps) addOilTools(s *mcp.Server, userID string) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "list_batches",
 		Description: "List every oil batch, newest first, with total CBD and total THC (mg/g and mg/mL) and " +
-			"each total's shares: the fraction from lab-backed numbers (lab) vs flower estimates (low/medium/high). " +
+			"each total's shares: the fraction from lab-backed numbers (lab) vs estimates (low/medium/high) from flower " +
+			"inputs and from lots without their own COA. " +
 			"Use get_batch for the full profile.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
